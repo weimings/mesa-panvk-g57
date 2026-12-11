@@ -1,5 +1,6 @@
 /*
  * Copyright © 2011 Intel Corporation
+ * Copyright © 2026 weimings <12570243+weimings@users.noreply.github.com>
  *
  * Permission is hereby granted, free of charge, to any person obtaining a
  * copy of this software and associated documentation files (the "Software"),
@@ -373,6 +374,13 @@ struct dri2_egl_surface {
    struct {
       struct ANativeWindowBuffer *buffer;
       int age;
+      /* Imported image for this buffer, kept across frames so the dma-buf
+       * is not re-imported (and re-mapped into the GPU VM) on every swap.
+       * handle/width/height detect a reallocated buffer at the same address.
+       */
+      struct dri_image *dri_image;
+      const void *handle;
+      int width, height;
    } *color_buffers, *back;
    uint32_t gralloc_usage;
 #endif

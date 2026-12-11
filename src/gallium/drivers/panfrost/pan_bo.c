@@ -1,5 +1,7 @@
 /*
  * Copyright 2019 Collabora, Ltd.
+ * Copyright 2026 weimings <12570243+weimings@users.noreply.github.com>
+ *   (keep CPU mappings of cached BOs)
  * SPDX-License-Identifier: MIT
  */
 
@@ -120,6 +122,8 @@ err_alloc:
    return NULL;
 }
 
+static void panfrost_bo_munmap(struct panfrost_bo *bo);
+
 static void
 panfrost_bo_free(struct panfrost_bo *bo)
 {
@@ -128,6 +132,11 @@ panfrost_bo_free(struct panfrost_bo *bo)
    struct pan_kmod_bo *kmod_bo = bo->kmod_bo;
    struct pan_kmod_vm *vm = bo->dev->kmod.vm;
    uint64_t gpu_va = bo->ptr.gpu;
+
+   /* Cached BOs keep their CPU mapping (see panfrost_bo_unreference), drop
+    * it before the slot is reset.
+    */
+   panfrost_bo_munmap(bo);
 
    /* reset_bo_slot() will undo the poisoning done in simple_mtx_destroy(), but
     * we need it for the valgrind annotation.
@@ -444,9 +453,11 @@ panfrost_bo_unreference(struct panfrost_bo *bo)
     * the slot has been returned already.
     */
    if (bo->dev && p_atomic_read(&bo->refcnt) == 0) {
-      /* When the reference count goes to zero, we need to cleanup */
-      panfrost_bo_munmap(bo);
-
+      /* When the reference count goes to zero, we need to cleanup. The CPU
+       * mapping is kept while the BO sits in the cache, so that reusing it
+       * (e.g. the per-batch pools allocated every frame) does not cost an
+       * mmap/munmap pair; panfrost_bo_free() unmaps.
+       */
       if (dev->debug & (PAN_DBG_TRACE | PAN_DBG_SYNC))
          pandecode_inject_free(dev->decode_ctx, bo->ptr.gpu,
                                panfrost_bo_size(bo));
